@@ -472,7 +472,7 @@
 
 <!-- Khu vực tổng quan 3 chỉ số -->
 <div class="summary">
-  <div><small>Đã Thu</small><b style="color:#16a34a" id="vIn">0đ</b></div>
+  <div><small>Tổng Thu (gồm công nợ)</small><b style="color:#16a34a" id="vIn">0đ</b></div>
   <div><small>Đã Chi</small><b style="color:#dc2626" id="vOut">0đ</b></div>
   <div><small>Còn Lại</small><b style="color:#1d4ed8" id="vBal">0đ</b></div>
 </div>
@@ -575,7 +575,7 @@
   </div>
 </div>
 
-<div id="p5" class="page"><div class="card" id="extraForm"><h3>Tạo khoản thu thêm</h3><input id="exNote" placeholder="Nội dung liên hoan" style="margin-bottom:8px"><div class="row"><div><small>Tổng chi trong ngày</small><input id="exBill" type="number" readonly></div><div><small>Tiền thua + ủng hộ</small><input id="exFund" type="number" readonly></div></div><label>Ngày<input id="exDate" type="date" onchange="document.querySelectorAll('#exPeople input').forEach(x=>x.checked=false);renderExtra()"></label><p><b>Danh sách thành viên (23)</b> <button id="exAll" onclick="document.querySelectorAll('#exPeople input').forEach(x=>x.checked=true);calcExtra()">Chọn tất cả</button></p><div id="exPeople" class="grid"></div><p id="exCalc"></p><label>Ảnh hóa đơn (tùy chọn)<input id="exImage" type="file" accept="image/*"></label><p>Chi phí lấy từ Thu / Chi, không ghi chi lần nữa.</p><div id="exBreakdown"></div><button id="exSave" class="btn-save" onclick="saveExtra()">Lưu khoản thu thêm</button></div><div id="extraList"></div></div>
+<div id="p5" class="page"><div class="card" id="extraForm"><h3>Tạo khoản thu thêm</h3><input id="exNote" placeholder="Nội dung liên hoan" style="margin-bottom:8px"><div class="row"><div><small>Tổng chi kỳ này</small><input id="exBill" type="number" readonly></div><div><small>Tiền thua + ủng hộ</small><input id="exFund" type="number" readonly></div></div><label>Ngày<input id="exDate" type="date" onchange="document.querySelectorAll('#exPeople input').forEach(x=>x.checked=false);renderExtra()"></label><p id="exMemberHeading"><b>Danh sách thành viên (23)</b> <button id="exAll" onclick="document.querySelectorAll('#exPeople input').forEach(x=>x.checked=true);calcExtra()">Chọn tất cả</button></p><div id="exPeople" class="grid"></div><p id="exCalc"></p><label>Ảnh hóa đơn (tùy chọn)<input id="exImage" type="file" accept="image/*"></label><p>Cộng dồn từ sau lần quyết toán trước đến ngày chọn, gồm cả tiền thua chưa nộp. Không ghi chi lần nữa.</p><div id="exBreakdown"></div><button id="exSave" class="btn-save" onclick="saveExtra()">Lưu khoản thu thêm</button></div><div id="extraList"></div></div>
 <!-- Modal thông báo / xác nhận / sao chép không gây kẹt giao diện -->
 <div id="uiModal" class="modal-backdrop">
   <div class="modal-box">
@@ -587,9 +587,9 @@
 
 <script translate="no">
   // 1. Cấu hình JSONBin v3 trực tiếp
-  var BIN_ID = "6afe917dffd5d16053cdaf3b";
-  var API_KEY = "$2a$10$2NTqyeUSdqNuaXLzZuEfkOqXEZlShaaJdAO7HNCAHMovCsngMc0UW";
-  var ADMIN_PASS = "1111";
+  var BIN_ID = "";
+  var API_KEY = "";
+  var ADMIN_PASS = "demo";
   var API_URL = ["https:/", "api.jsonbin.io", "v3", "b", BIN_ID].join("/");
 
   // 2. Danh sách 23 thành viên cố định
@@ -601,9 +601,7 @@
   var lastLog = "Khởi tạo sổ quỹ đội bóng chuyền";
   var honorPeriod = "week";
   var isAdmin = false;
-  var cloudReady = false;
-  var writeQueue = Promise.resolve();
-  var LOCAL_BACKUP_KEY = "vb22_jsonbin_v3_backup";
+  var LOCAL_BACKUP_KEY = "vb_preview_accrual_20261205_v4";
 
   // Hiển thị modal thông báo, xác nhận hoặc sao chép văn bản trên trang
   function showUiModal(message, options) {
@@ -663,7 +661,6 @@
   // Xử lý đăng nhập mật khẩu (mặc định 1111)
   function doLogin() {
     var pw = document.getElementById("pwInput").value;
-    if (!cloudReady) return showUiModal("Chưa đồng bộ được dữ liệu thật. Vui lòng tải lại trang trước khi chỉnh sửa.");
     if (pw === ADMIN_PASS) {
       isAdmin = true;
       closeLoginBar();
@@ -828,27 +825,25 @@
 
   // Đẩy dữ liệu lên JSONBin v3 và lưu dự phòng localStorage
   function pushCloud() {
-    if (!cloudReady) return showUiModal("Chưa đồng bộ dữ liệu thật, không ghi lên máy chủ.");
     saveLocalBackup();
     updateLogBanner(lastLog);
     if (!BIN_ID || !API_KEY) return;
 
-    var snapshot = JSON.stringify(serializePayload());
-    writeQueue = writeQueue.then(function(){ return fetch(API_URL, {
+    fetch(API_URL, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
         "X-Master-Key": API_KEY
       },
-      body: snapshot
+      body: JSON.stringify(serializePayload())
     })
       .then(function(res) {
         if (!res.ok) throw new Error("PUT failed");
         return res.json();
       })
       .catch(function() {
-        showUiModal("Lưu lên máy chủ thất bại. Dữ liệu dự phòng còn trên máy; không tải lại trang trước khi kiểm tra.");
-      }); });
+        // Đã lưu dự phòng localStorage an toàn nếu mất mạng tạm thời
+      });
   }
 
   // Đồng bộ dữ liệu từ JSONBin v3 (/latest) hoặc dự phòng localStorage
@@ -883,9 +878,7 @@
       })
       .then(function(json) {
         var rec = (json && json.record) ? json.record : json;
-        if (!rec || !Array.isArray(rec.dayArr) || !Array.isArray(rec.transList)) throw new Error("Invalid data");
         hydratePayload(rec);
-        cloudReady = true;
         saveLocalBackup();
         applyAllViews();
         if (showAlert) {
@@ -1123,7 +1116,6 @@
 
   // Xóa giao dịch thu/chi sau khi xác nhận qua modal
   function delTr(id) {
-    if(transList.some(t=>t.id===id && t.extraId)) return showUiModal("Hãy đổi trạng thái nộp trong mục Thu thêm.");
     if (!isAdmin) {
       showUiModal("Vui lòng mở khóa mật khẩu để xóa giao dịch.");
       return;
@@ -1261,7 +1253,7 @@
 
     var lines = [
       "🏐 TỔNG KẾT QUỸ BÓNG CHUYỀN",
-      "• Đã thu: " + vIn,
+      "• Tổng thu (gồm công nợ): " + vIn,
       "• Đã chi: " + vOut,
       "• Còn lại: " + vBal,
       "📌 DANH SÁCH CÒN NỢ:"
@@ -1314,8 +1306,8 @@
         loseCount: s.loseCount,
         extraInAmt: s.extraInAmt
       };
-    }).filter(function(item) { return item.totalContrib > 0; })
-      .sort(function(a, b) { return b.totalContrib - a.totalContrib; });
+    }).filter(function(item) { return item.loseCount > 0 || item.totalContrib > 0; })
+      .sort(function(a, b) { return b.loseCount - a.loseCount; });
 
     if (ranked.length === 0) {
       box.innerHTML = '<div style="text-align:center;color:#64748b;padding:14px">Chưa có đóng góp quỹ trong giai đoạn này.</div>';
@@ -1347,20 +1339,19 @@
     var totalOut = 0;
 
     dayMap.forEach(function(rec) {
-      var fee = Number(rec.f) || 50000;
+      var fee = Number(rec.f ?? 50000);
       rec.l.forEach(function(info) {
-        if (info.paid) {
-          totalIn += (Number(info.lose) || 0) * fee;
-        }
+        totalIn += (Number(info.lose) || 0) * fee;
       });
     });
 
     transList.forEach(function(t) {
       var amt = Number(t.amt) || 0;
-      if (t.type === "in") totalIn += amt;
+      if (t.type === "in") { if (!t.extraId) totalIn += amt; }
       else totalOut += amt;
     });
 
+    extras.forEach(e => e.people.forEach(p => { totalIn += Number(p.amt) || 0; }));
     document.getElementById("vIn").textContent = money(totalIn);
     document.getElementById("vOut").textContent = money(totalOut);
     document.getElementById("vBal").textContent = money(totalIn - totalOut);
@@ -1372,20 +1363,20 @@ function readInvoice(id){return new Promise((resolve,reject)=>{const f=document.
 function showInvoice(data){if(!/^data:image\/jpeg;base64,/.test(data||''))return;const d=document.createElement('dialog');d.style.cssText='max-width:94vw;max-height:90vh;border:0;border-radius:10px';const b=document.createElement('button');b.textContent='Đóng';b.onclick=()=>{d.close();d.remove()};const im=document.createElement('img');im.src=data;im.style.cssText='display:block;max-width:85vw;max-height:75vh;object-fit:contain';d.append(b,im);document.body.append(d);d.showModal();}
 function viewInvoice(id){showInvoice(transList.find(t=>t.id===id)?.invoice);}
 function selectedExtra(){return [...document.querySelectorAll('#exPeople input:checked')].map(x=>x.value);}
-function dailyExtra(){const dt=document.getElementById('exDate').value||getToday();let loss=0,paid=0,don=0,bill=0;const rec=dayMap.get(dt);if(rec)rec.l.forEach(p=>{const a=Number(p.lose||0)*Number(rec.f||50000);loss+=a;if(p.paid)paid+=a;});transList.forEach(t=>{if(t.dt!==dt)return;if(t.type==='out')bill+=Number(t.amt)||0;else if(t.type==='in'&&!t.extraId)don+=Number(t.amt)||0;});return {dt,loss,paid,don,bill,fund:loss+don};}
-function calcExtra(){const d=dailyExtra(),n=selectedExtra().length,need=Math.max(0,d.bill-d.fund);document.getElementById('exBill').value=d.bill;document.getElementById('exFund').value=d.fund;document.getElementById('exBreakdown').textContent='Tiền thua: '+money(d.loss)+' (đã nộp '+money(d.paid)+', chưa nộp '+money(d.loss-d.paid)+') • Ủng hộ: '+money(d.don);document.querySelectorAll('#exPeople .member').forEach(el=>{const x=el.querySelector('input'),v=el.querySelector('.exShare');el.classList.toggle('lose',x.checked);if(v)v.textContent=x.checked&&n?money(Math.floor(need/n)+(selectedExtra().indexOf(x.value)<need%n?1:0)):'';const pending=el.querySelector('.exPending');if(pending)pending.hidden=!x.checked;});document.getElementById('exCalc').textContent='Cần thu: '+money(need)+' • '+n+' người • khoảng '+money(n?Math.floor(need/n):0)+'/người';}
+function dailyExtra(){const dt=document.getElementById('exDate').value||getToday();const saved=extras.find(e=>e.dt===dt);if(saved&&saved.period)return {...saved.period,dt};const previous=extras.filter(e=>e.dt<dt).sort((a,b)=>b.dt.localeCompare(a.dt))[0];const prev=previous?.dt||'',carry=previous?Math.max(0,previous.fund-previous.bill):0;let loss=0,paid=0,don=0,bill=0;const eligible=d=>d>prev&&d<=dt;dayMap.forEach((rec,date)=>{if(eligible(date))rec.l.forEach(p=>{const a=Number(p.lose||0)*Number(rec.f??50000);loss+=a;if(p.paid)paid+=a;});});transList.forEach(t=>{if(!eligible(t.dt))return;if(t.type==='out')bill+=Number(t.amt)||0;else if(t.type==='in'&&!t.extraId)don+=Number(t.amt)||0;});return {dt,prev,loss,paid,don,bill,carry,fund:carry+loss+don};}
+function calcExtra(){const d=dailyExtra(),n=selectedExtra().length,need=Math.max(0,d.bill-d.fund);document.getElementById('exBill').value=d.bill;document.getElementById('exFund').value=d.fund;document.getElementById('exBreakdown').textContent='Kỳ: '+(d.prev?'sau '+d.prev:'từ đầu')+' đến '+d.dt+' • Tiền thua: '+money(d.loss)+' (đã nộp '+money(d.paid)+', chưa nộp '+money(d.loss-d.paid)+') • Ủng hộ: '+money(d.don);document.querySelectorAll('#exPeople .member').forEach(el=>{const x=el.querySelector('input'),v=el.querySelector('.exShare');el.classList.toggle('lose',x.checked);if(v)v.textContent=x.checked&&n?money(Math.floor(need/n)+(selectedExtra().indexOf(x.value)<need%n?1:0)):'';const pending=el.querySelector('.exPending');if(pending)pending.hidden=!x.checked;});document.getElementById('exPeople').style.display=need?'':'none';document.getElementById('exMemberHeading').style.display=need?'':'none';document.getElementById('exSave').textContent=need?'Lưu khoản thu thêm':'Chốt quyết toán';document.getElementById('exCalc').textContent=need===0?'Không cần thu thêm • Dư chuyển kỳ sau: '+money(d.fund-d.bill):'Cần thu: '+money(need)+' • '+n+' người • khoảng '+money(n?Math.floor(need/n):0)+'/người';}
 function renderExtra(){
  const dt=document.getElementById('exDate').value||getToday(), e=extras.find(x=>x.dt===dt), grid=document.getElementById('exPeople');
  const prior=selectedExtra();
  grid.innerHTML=NAMES.map(n=>{const i=e?e.people.findIndex(p=>p.name===n):-1,p=i>=0?e.people[i]:null,checked=e?!!p:prior.includes(n);return `<div class="member ${checked?'lose':''}"><label class="m-left"><input type="checkbox" style="width:18px;flex-shrink:0" value="${esc(n)}" ${checked?'checked':''} ${e||!isAdmin?'disabled':''} onchange="calcExtra()"><span class="m-name">${esc(n)}</span></label><div class="m-right" style="flex-wrap:wrap">${p?`<span>${money(p.amt)}</span><button class="badge ${p.paid?'paid':'unpaid'}" ${isAdmin?'':'disabled'} onclick="payExtra(${e.id},${i})">${p.paid?'Đã nộp':'Chưa nộp'}</button>`:'<span class="exShare"></span><button type="button" class="badge unpaid exPending" hidden onclick="startExtraPayment(this)">Chưa nộp</button>'}</div></div>`}).join('');
  document.getElementById('exAll').disabled=!!e||!isAdmin;document.getElementById('exSave').style.display=e||!isAdmin?'none':'block';document.getElementById('exNote').disabled=!!e||!isAdmin;document.getElementById('exImage').disabled=!!e||!isAdmin;
- calcExtra();const box=document.getElementById('extraList');if(!e){box.innerHTML='<div class="card">Chọn người tham gia và lưu để bắt đầu thu.</div>';return;}
+ calcExtra();const box=document.getElementById('extraList');if(!e){box.innerHTML='<div class="card">'+(dailyExtra().bill>dailyExtra().fund?'Chọn người tham gia và lưu để bắt đầu thu.':'Không cần thu thêm. Chốt quyết toán để chuyển số dư.')+'</div>';return;}
  const total=e.people.reduce((a,p)=>a+p.amt,0),paid=e.people.reduce((a,p)=>a+(p.paid?p.amt:0),0),count=e.people.filter(p=>p.paid).length;
- document.getElementById('exCalc').textContent='Cần thu: '+money(total)+' • '+e.people.length+' người';
+ document.getElementById('exCalc').textContent=total?'Cần thu: '+money(total)+' • '+e.people.length+' người':'Đã chốt quyết toán • Dư chuyển kỳ sau: '+money(Math.max(0,e.fund-e.bill));
  box.innerHTML='<div class="card"><b>'+esc(e.note)+'</b><p>Đã thu: <b style="color:#16a34a">'+money(paid)+'</b> • Còn phải thu: <b style="color:#dc2626">'+money(total-paid)+'</b></p><progress style="width:100%" max="'+Math.max(1,total)+'" value="'+paid+'"></progress><p>'+ (count===e.people.length?'✓ ĐÃ THU ĐỦ – HOÀN TẤT':'Đã nộp '+count+'/'+e.people.length+' người')+'</p>'+(e.invoice?'<button onclick="showInvoice(extras.find(x=>x.id==='+e.id+').invoice)">Xem hóa đơn</button>':'')+'</div>';
 }
 async function startExtraPayment(btn){const name=btn.closest('.member').querySelector('input').value;await saveExtra();const e=extras.find(x=>x.dt===document.getElementById('exDate').value);if(e){const i=e.people.findIndex(p=>p.name===name);if(i>=0&&!e.people[i].paid)payExtra(e.id,i);}}
-async function saveExtra(){if(!isAdmin)return;const daily=dailyExtra(),b=daily.bill,f=daily.fund,names=selectedExtra(),note=document.getElementById('exNote').value.trim(),dt=document.getElementById('exDate').value||getToday();if(extras.some(e=>e.dt===dt))return showUiModal('Ngày này đã có quyết toán. Không tạo trùng.');if(!names.length||!Number.isSafeInteger(b)||!Number.isSafeInteger(f)||f<0||b<=f)return showUiModal('Kiểm tra nội dung, số tiền và người đóng.');let invoice;try{invoice=await readInvoice('exImage')}catch(e){return showUiModal(e.message)}if(!isAdmin)return;const id=Date.now(),existing=true;extras.unshift({id,note:note||'Thu thêm',dt,bill:b,fund:f,invoice,people:names.map((name,i)=>({name,amt:Math.floor((b-f)/names.length)+(i<(b-f)%names.length?1:0),paid:false}))});if(!existing)transList.unshift({id,type:'out',amt:b,dt,note,extraId:id,invoice:''});document.getElementById('exNote').value='';calcExtra();document.getElementById('exImage').value='';lastLog='Tạo khoản thu thêm';refreshExtraViews();document.getElementById('exPeople').scrollIntoView({behavior:'smooth',block:'start'});}
+async function saveExtra(){if(!isAdmin)return;const b=Number(document.getElementById('exBill').value),f=Number(document.getElementById('exFund').value),names=selectedExtra(),note=document.getElementById('exNote').value.trim(),dt=document.getElementById('exDate').value||getToday();if(extras.some(e=>e.dt>=dt))return showUiModal('Chỉ tạo quyết toán sau ngày quyết toán gần nhất.');if((b>f&&!names.length)||!Number.isSafeInteger(b)||!Number.isSafeInteger(f)||f<0||b<=0)return showUiModal('Kiểm tra nội dung, số tiền và người đóng.');let invoice;try{invoice=await readInvoice('exImage')}catch(e){return showUiModal(e.message)}if(!isAdmin)return;const id=Date.now(),existing=true;extras.unshift({id,note:note||'Thu thêm',dt,bill:b,fund:f,period:dailyExtra(),invoice,people:(b>f?names:[]).map((name,i)=>({name,amt:Math.floor((b-f)/names.length)+(i<(b-f)%names.length?1:0),paid:false}))});if(!existing)transList.unshift({id,type:'out',amt:b,dt,note,extraId:id,invoice:''});document.getElementById('exNote').value='';calcExtra();document.getElementById('exImage').value='';lastLog='Tạo khoản thu thêm';refreshExtraViews();document.getElementById('exPeople').scrollIntoView({behavior:'smooth',block:'start'});}
 function payExtra(id,i){if(!isAdmin)return;const e=extras.find(x=>x.id===id),p=e.people[i];p.paid=!p.paid;if(p.paid){transList.unshift({id:Date.now(),type:'in',amt:p.amt,person:p.name,dt:getToday(),note:'Thu thêm: '+e.note,extraId:id,extraPerson:i});}else{transList=transList.filter(t=>!(t.extraId===id&&t.extraPerson===i));}lastLog='Cập nhật thu thêm: '+p.name;refreshExtraViews();}
 function refreshExtraViews(){updateTop();showTr();showDebt();renderHonor();renderExtra();pushCloud();}
 
