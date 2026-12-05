@@ -445,13 +445,15 @@
     .btn-plus, .badge { min-height: 32px; padding: 6px 8px; }
     .grid { align-items: stretch; }
   }
+@media(max-width:640px){.tabs button{font-size:11px}.tabs{flex-wrap:wrap}.tabs button{min-width:19%}}
+.exPending[hidden]{display:none!important} .exPending{white-space:nowrap}
 </style>
 </head>
 <body>
 
 <!-- Thanh tiêu đề dính (sticky header) -->
 <div class="header">
-  <span>🏐 QUỸ BÓNG CHUYỀN</span>
+  <span>🏐 QUỸ BÓNG CHUYỀN · XEM THỬ</span>
   <div class="h-btns">
     <button type="button" class="btn-top" onclick="syncFromCloud(true)">🔄 Tải mới</button>
     <button type="button" class="btn-top" id="btnAuth" onclick="toggleAuth()">🔒 Chỉ xem</button>
@@ -460,7 +462,7 @@
 
 <!-- Thanh đăng nhập mật khẩu mở khóa quyền chỉnh sửa -->
 <div id="loginBar">
-  <input type="password" id="pwInput" placeholder="Nhập mật khẩu" onkeydown="if(event.key==='Enter') doLogin()">
+  <input type="password" id="pwInput" placeholder="Mật khẩu thử: demo" onkeydown="if(event.key==='Enter') doLogin()">
   <button type="button" style="background:#16a34a;color:#fff" onclick="doLogin()">Mở khóa</button>
   <button type="button" style="background:#64748b;color:#fff" onclick="closeLoginBar()">Đóng</button>
 </div>
@@ -481,6 +483,7 @@
   <button type="button" id="t2" onclick="openTab(2)">💰 Thu / Chi</button>
   <button type="button" id="t3" onclick="openTab(3)">📊 Công Nợ</button>
   <button type="button" id="t4" onclick="openTab(4)">🏆 Vinh Danh</button>
+<button id="t5" onclick="openTab(5)">➕ Thu thêm</button>
 </div>
 
 <!-- Tab 1: Đánh Thua -->
@@ -523,15 +526,17 @@
     </div>
     <div class="row" id="donorRow" style="display:none">
       <div>
-        <select id="trPerson">
+        <select id="trPerson" onchange="toggleDonorBox()">
           <option value="">-- Chọn người đóng / ủng hộ --</option>
         </select>
+        <input id="trOutside" type="text" maxlength="100" placeholder="Nhập tên người ủng hộ ngoài đội" style="display:none;margin-top:8px">
       </div>
     </div>
     <div class="row">
       <div><input type="date" id="trDate"></div>
       <div><input type="text" id="trNote" placeholder="Nội dung (VD: Mua nước / Ủng hộ)"></div>
     </div>
+    <label>Ảnh hóa đơn (tùy chọn)<input type="file" id="trImage" accept="image/*"></label>
     <button type="button" class="btn-save" onclick="saveTr()">+ Lưu Khoản Này</button>
   </div>
   <div class="card">
@@ -570,6 +575,7 @@
   </div>
 </div>
 
+<div id="p5" class="page"><div class="card" id="extraForm"><h3>Tạo khoản thu thêm</h3><input id="exNote" placeholder="Nội dung liên hoan" style="margin-bottom:8px"><div class="row"><div><small>Tổng chi trong ngày</small><input id="exBill" type="number" readonly></div><div><small>Tiền thua + ủng hộ</small><input id="exFund" type="number" readonly></div></div><label>Ngày<input id="exDate" type="date" onchange="document.querySelectorAll('#exPeople input').forEach(x=>x.checked=false);renderExtra()"></label><p><b>Danh sách thành viên (23)</b> <button id="exAll" onclick="document.querySelectorAll('#exPeople input').forEach(x=>x.checked=true);calcExtra()">Chọn tất cả</button></p><div id="exPeople" class="grid"></div><p id="exCalc"></p><label>Ảnh hóa đơn (tùy chọn)<input id="exImage" type="file" accept="image/*"></label><p>Chi phí lấy từ Thu / Chi, không ghi chi lần nữa.</p><div id="exBreakdown"></div><button id="exSave" class="btn-save" onclick="saveExtra()">Lưu khoản thu thêm</button></div><div id="extraList"></div></div>
 <!-- Modal thông báo / xác nhận / sao chép không gây kẹt giao diện -->
 <div id="uiModal" class="modal-backdrop">
   <div class="modal-box">
@@ -591,9 +597,12 @@
 
   var dayMap = new Map();
   var transList = [];
+  var extras = [];
   var lastLog = "Khởi tạo sổ quỹ đội bóng chuyền";
   var honorPeriod = "week";
   var isAdmin = false;
+  var cloudReady = false;
+  var writeQueue = Promise.resolve();
   var LOCAL_BACKUP_KEY = "vb22_jsonbin_v3_backup";
 
   // Hiển thị modal thông báo, xác nhận hoặc sao chép văn bản trên trang
@@ -654,6 +663,7 @@
   // Xử lý đăng nhập mật khẩu (mặc định 1111)
   function doLogin() {
     var pw = document.getElementById("pwInput").value;
+    if (!cloudReady) return showUiModal("Chưa đồng bộ được dữ liệu thật. Vui lòng tải lại trang trước khi chỉnh sửa.");
     if (pw === ADMIN_PASS) {
       isAdmin = true;
       closeLoginBar();
@@ -686,7 +696,7 @@
   // Cập nhật thanh ghi nhận thay đổi gần nhất (#lastChangeBar)
   function updateLogBanner(msg) {
     lastLog = msg || lastLog;
-    document.getElementById("lastChangeBar").innerHTML = "🔔 <b>Cập nhật mới nhất:</b> " + lastLog;
+    document.getElementById("lastChangeBar").innerHTML = "🔔 <b>Cập nhật mới nhất:</b> " + esc(lastLog);
   }
 
   // Khởi tạo danh sách chọn người đóng/ủng hộ ở Tab Thu / Chi
@@ -697,13 +707,14 @@
     NAMES.forEach(function(name) {
       html += '<option value="' + name + '">' + name + '</option>';
     });
-    sel.innerHTML = html;
+    sel.innerHTML = html + '<option value="__outside">Người ngoài đội</option><option value="__anonymous">Ẩn danh</option>';
   }
 
   // Hiện/ẩn ô chọn người đóng/ủng hộ khi đổi loại giao dịch
   function toggleDonorBox() {
     var type = document.getElementById("trType").value;
     document.getElementById("donorRow").style.display = (type === "in") ? "flex" : "none";
+    document.getElementById("trOutside").style.display = type === "in" && document.getElementById("trPerson").value === "__outside" ? "block" : "none";
   }
 
   // Đóng thanh đăng nhập mật khẩu
@@ -744,6 +755,7 @@
     document.getElementById("trFormCard").style.display = isAdmin ? "block" : "none";
     refreshDay();
     showTr();
+    renderExtra();
   }
 
   // Chuyển đổi dữ liệu thành object chuẩn để lưu localStorage và JSONBin
@@ -759,6 +771,7 @@
     return {
       dayArr: arrM,
       transList: transList,
+      extras: extras,
       lastLog: lastLog
     };
   }
@@ -786,6 +799,7 @@
         });
       });
     }
+    extras = rawData && Array.isArray(rawData.extras) ? rawData.extras : [];
     transList = (rawData && Array.isArray(rawData.transList)) ? rawData.transList : [];
     if (rawData && typeof rawData.lastLog === "string" && rawData.lastLog.trim()) {
       lastLog = rawData.lastLog;
@@ -814,25 +828,27 @@
 
   // Đẩy dữ liệu lên JSONBin v3 và lưu dự phòng localStorage
   function pushCloud() {
+    if (!cloudReady) return showUiModal("Chưa đồng bộ dữ liệu thật, không ghi lên máy chủ.");
     saveLocalBackup();
     updateLogBanner(lastLog);
     if (!BIN_ID || !API_KEY) return;
 
-    fetch(API_URL, {
+    var snapshot = JSON.stringify(serializePayload());
+    writeQueue = writeQueue.then(function(){ return fetch(API_URL, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
         "X-Master-Key": API_KEY
       },
-      body: JSON.stringify(serializePayload())
+      body: snapshot
     })
       .then(function(res) {
         if (!res.ok) throw new Error("PUT failed");
         return res.json();
       })
       .catch(function() {
-        // Đã lưu dự phòng localStorage an toàn nếu mất mạng tạm thời
-      });
+        showUiModal("Lưu lên máy chủ thất bại. Dữ liệu dự phòng còn trên máy; không tải lại trang trước khi kiểm tra.");
+      }); });
   }
 
   // Đồng bộ dữ liệu từ JSONBin v3 (/latest) hoặc dự phòng localStorage
@@ -843,6 +859,7 @@
       showTr();
       showDebt();
       renderHonor();
+      renderExtra();
     };
 
     if (!BIN_ID || !API_KEY) {
@@ -866,7 +883,9 @@
       })
       .then(function(json) {
         var rec = (json && json.record) ? json.record : json;
+        if (!rec || !Array.isArray(rec.dayArr) || !Array.isArray(rec.transList)) throw new Error("Invalid data");
         hydratePayload(rec);
+        cloudReady = true;
         saveLocalBackup();
         applyAllViews();
         if (showAlert) {
@@ -889,7 +908,7 @@
 
   // Chuyển đổi 4 tab
   function openTab(n) {
-    for (var i = 1; i <= 4; i++) {
+    for (var i = 1; i <= 5; i++) {
       document.getElementById("t" + i).className = (n === i) ? "active" : "";
       document.getElementById("p" + i).className = (n === i) ? "page active" : "page";
     }
@@ -897,6 +916,7 @@
     if (n === 2) showTr();
     if (n === 3) showDebt();
     if (n === 4) renderHonor();
+    if (n === 5) renderExtra();
   }
 
   // LUÔN render đầy đủ 23 thẻ .member vào #mGrid trong mọi trạng thái
@@ -1052,7 +1072,7 @@
   }
 
   // Lưu khoản Thu / Chi mới
-  function saveTr() {
+  async function saveTr() {
     if (!isAdmin) {
       showUiModal("Vui lòng mở khóa mật khẩu để thêm khoản Thu / Chi.");
       return;
@@ -1060,6 +1080,9 @@
     var type = document.getElementById("trType").value;
     var amt = Number(document.getElementById("trAmt").value);
     var person = (type === "in") ? document.getElementById("trPerson").value : "";
+    var outside = person === "__outside";
+    if(outside){person=document.getElementById("trOutside").value.trim();if(!person)return showUiModal("Vui lòng nhập tên người ủng hộ.");}
+    if(person === "__anonymous")person="Ẩn danh";
     var dt = document.getElementById("trDate").value || getToday();
     var note = document.getElementById("trNote").value.trim() || (type === "in" ? "Đóng quỹ / Ủng hộ" : "Chi tiêu");
 
@@ -1068,18 +1091,25 @@
       return;
     }
 
+    var invoice; try { invoice=await readInvoice("trImage"); } catch(e){showUiModal(e.message);return;}
+    if(!isAdmin)return;
     transList.unshift({
+      invoice: invoice,
       id: Date.now(),
       type: type,
       amt: amt,
       person: person,
+      outside: outside,
       dt: dt,
       note: note
     });
 
+    document.getElementById("trImage").value = "";
     document.getElementById("trAmt").value = "";
     document.getElementById("trNote").value = "";
     document.getElementById("trPerson").value = "";
+    document.getElementById("trOutside").value = "";
+    toggleDonorBox();
 
     var whoText = person ? (" (" + person + ")") : "";
     lastLog = (type === "in" ? "Thu " : "Chi ") + money(amt) + whoText + " - " + note + " lúc " + nowTimeStr();
@@ -1093,6 +1123,7 @@
 
   // Xóa giao dịch thu/chi sau khi xác nhận qua modal
   function delTr(id) {
+    if(transList.some(t=>t.id===id && t.extraId)) return showUiModal("Hãy đổi trạng thái nộp trong mục Thu thêm.");
     if (!isAdmin) {
       showUiModal("Vui lòng mở khóa mật khẩu để xóa giao dịch.");
       return;
@@ -1126,15 +1157,15 @@
       var isIn = t.type === "in";
       var color = isIn ? "#16a34a" : "#dc2626";
       var sign = isIn ? "+" : "-";
-      var personBadge = t.person ? ' • <b style="color:#1d4ed8">' + t.person + '</b>' : "";
-      var delBtn = isAdmin ? '<small style="color:#dc2626;cursor:pointer;font-weight:bold" onclick="delTr(' + t.id + ')">Xóa</small>' : "";
+      var personBadge = t.person ? ' • <b style="color:#1d4ed8">' + esc(t.person) + '</b>' : "";
+      var delBtn = isAdmin && !t.extraId ? '<small style="color:#dc2626;cursor:pointer;font-weight:bold" onclick="delTr(' + t.id + ')">Xóa</small>' : "";
 
       html +=
         '<div class="log-item">' +
-          '<div><b>' + t.note + '</b><br><small style="color:#64748b">' + t.dt + personBadge + '</small></div>' +
+          '<div><b>' + esc(t.note) + '</b><br><small style="color:#64748b">' + t.dt + personBadge + '</small></div>' +
           '<div style="text-align:right">' +
             '<b style="color:' + color + '">' + sign + money(t.amt) + '</b><br>' +
-            delBtn +
+            (t.invoice ? '<button onclick="viewInvoice('+Number(t.id)+')">Hóa đơn</button> ' : "") + delBtn +
           '</div>' +
         '</div>';
     });
@@ -1189,13 +1220,14 @@
     });
 
     transList.forEach(function(t) {
-      if (t.type === "in" && t.person && map[t.person] && isInPeriod(t.dt, period)) {
+      if (t.type === "in" && !t.outside && t.person && Object.prototype.hasOwnProperty.call(map,t.person) && isInPeriod(t.dt, period)) {
         var amount = Number(t.amt) || 0;
         map[t.person].extraInAmt += amount;
         map[t.person].totalContrib += amount;
       }
     });
 
+    extras.forEach(e=>e.people.forEach(p=>{if(map[p.name] && !p.paid && isInPeriod(e.dt,period)) map[p.name].debtAmt += p.amt;}));
     return map;
   }
 
@@ -1213,7 +1245,7 @@
         '<tr>' +
           '<td><b>' + n + '</b></td>' +
           '<td style="text-align:center">' + s.loseCount + '</td>' +
-          '<td style="text-align:right;color:#16a34a">' + money(s.paidLoseAmt) + '</td>' +
+          '<td style="text-align:right;color:#16a34a">' + money(s.paidLoseAmt + extras.reduce((a,e)=>a+e.people.filter(p=>p.name===n&&p.paid).reduce((b,p)=>b+p.amt,0),0)) + '</td>' +
           '<td style="text-align:right;font-weight:bold;color:' + debtColor + '">' + money(s.debtAmt) + '</td>' +
         '</tr>';
     });
@@ -1239,11 +1271,11 @@
     NAMES.forEach(function(n) {
       if (stats[n].debtAmt > 0) {
         anyDebt = true;
-        lines.push("- " + n + ": " + money(stats[n].debtAmt) + " (" + stats[n].loseCount + " trận thua)");
+        lines.push("- " + n + ": " + money(stats[n].debtAmt) + " (gồm tiền thua và thu thêm)");
       }
     });
     if (!anyDebt) {
-      lines.push("- Tất cả đã hoàn tất tiền thua ✅");
+      lines.push("- Tất cả đã hoàn tất công nợ ✅");
     }
 
     var text = lines.join("\n");
@@ -1334,8 +1366,33 @@
     document.getElementById("vBal").textContent = money(totalIn - totalOut);
   }
 
+
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function readInvoice(id){return new Promise((resolve,reject)=>{const f=document.getElementById(id).files[0];if(!f)return resolve('');const im=new Image(),u=URL.createObjectURL(f);im.onerror=()=>{URL.revokeObjectURL(u);reject(Error('Không đọc được ảnh'));};im.onload=()=>{URL.revokeObjectURL(u);const c=document.createElement('canvas'),r=Math.min(1,1000/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*r));c.height=Math.max(1,Math.round(im.height*r));const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);const data=c.toDataURL('image/jpeg',.55);if(data.length>180000)return reject(Error('Ảnh quá lớn, hãy chọn ảnh nhỏ hơn'));resolve(data);};im.src=u;});}
+function showInvoice(data){if(!/^data:image\/jpeg;base64,/.test(data||''))return;const d=document.createElement('dialog');d.style.cssText='max-width:94vw;max-height:90vh;border:0;border-radius:10px';const b=document.createElement('button');b.textContent='Đóng';b.onclick=()=>{d.close();d.remove()};const im=document.createElement('img');im.src=data;im.style.cssText='display:block;max-width:85vw;max-height:75vh;object-fit:contain';d.append(b,im);document.body.append(d);d.showModal();}
+function viewInvoice(id){showInvoice(transList.find(t=>t.id===id)?.invoice);}
+function selectedExtra(){return [...document.querySelectorAll('#exPeople input:checked')].map(x=>x.value);}
+function dailyExtra(){const dt=document.getElementById('exDate').value||getToday();let loss=0,paid=0,don=0,bill=0;const rec=dayMap.get(dt);if(rec)rec.l.forEach(p=>{const a=Number(p.lose||0)*Number(rec.f||50000);loss+=a;if(p.paid)paid+=a;});transList.forEach(t=>{if(t.dt!==dt)return;if(t.type==='out')bill+=Number(t.amt)||0;else if(t.type==='in'&&!t.extraId)don+=Number(t.amt)||0;});return {dt,loss,paid,don,bill,fund:loss+don};}
+function calcExtra(){const d=dailyExtra(),n=selectedExtra().length,need=Math.max(0,d.bill-d.fund);document.getElementById('exBill').value=d.bill;document.getElementById('exFund').value=d.fund;document.getElementById('exBreakdown').textContent='Tiền thua: '+money(d.loss)+' (đã nộp '+money(d.paid)+', chưa nộp '+money(d.loss-d.paid)+') • Ủng hộ: '+money(d.don);document.querySelectorAll('#exPeople .member').forEach(el=>{const x=el.querySelector('input'),v=el.querySelector('.exShare');el.classList.toggle('lose',x.checked);if(v)v.textContent=x.checked&&n?money(Math.floor(need/n)+(selectedExtra().indexOf(x.value)<need%n?1:0)):'';const pending=el.querySelector('.exPending');if(pending)pending.hidden=!x.checked;});document.getElementById('exCalc').textContent='Cần thu: '+money(need)+' • '+n+' người • khoảng '+money(n?Math.floor(need/n):0)+'/người';}
+function renderExtra(){
+ const dt=document.getElementById('exDate').value||getToday(), e=extras.find(x=>x.dt===dt), grid=document.getElementById('exPeople');
+ const prior=selectedExtra();
+ grid.innerHTML=NAMES.map(n=>{const i=e?e.people.findIndex(p=>p.name===n):-1,p=i>=0?e.people[i]:null,checked=e?!!p:prior.includes(n);return `<div class="member ${checked?'lose':''}"><label class="m-left"><input type="checkbox" style="width:18px;flex-shrink:0" value="${esc(n)}" ${checked?'checked':''} ${e||!isAdmin?'disabled':''} onchange="calcExtra()"><span class="m-name">${esc(n)}</span></label><div class="m-right" style="flex-wrap:wrap">${p?`<span>${money(p.amt)}</span><button class="badge ${p.paid?'paid':'unpaid'}" ${isAdmin?'':'disabled'} onclick="payExtra(${e.id},${i})">${p.paid?'Đã nộp':'Chưa nộp'}</button>`:'<span class="exShare"></span><button type="button" class="badge unpaid exPending" hidden onclick="startExtraPayment(this)">Chưa nộp</button>'}</div></div>`}).join('');
+ document.getElementById('exAll').disabled=!!e||!isAdmin;document.getElementById('exSave').style.display=e||!isAdmin?'none':'block';document.getElementById('exNote').disabled=!!e||!isAdmin;document.getElementById('exImage').disabled=!!e||!isAdmin;
+ calcExtra();const box=document.getElementById('extraList');if(!e){box.innerHTML='<div class="card">Chọn người tham gia và lưu để bắt đầu thu.</div>';return;}
+ const total=e.people.reduce((a,p)=>a+p.amt,0),paid=e.people.reduce((a,p)=>a+(p.paid?p.amt:0),0),count=e.people.filter(p=>p.paid).length;
+ document.getElementById('exCalc').textContent='Cần thu: '+money(total)+' • '+e.people.length+' người';
+ box.innerHTML='<div class="card"><b>'+esc(e.note)+'</b><p>Đã thu: <b style="color:#16a34a">'+money(paid)+'</b> • Còn phải thu: <b style="color:#dc2626">'+money(total-paid)+'</b></p><progress style="width:100%" max="'+Math.max(1,total)+'" value="'+paid+'"></progress><p>'+ (count===e.people.length?'✓ ĐÃ THU ĐỦ – HOÀN TẤT':'Đã nộp '+count+'/'+e.people.length+' người')+'</p>'+(e.invoice?'<button onclick="showInvoice(extras.find(x=>x.id==='+e.id+').invoice)">Xem hóa đơn</button>':'')+'</div>';
+}
+async function startExtraPayment(btn){const name=btn.closest('.member').querySelector('input').value;await saveExtra();const e=extras.find(x=>x.dt===document.getElementById('exDate').value);if(e){const i=e.people.findIndex(p=>p.name===name);if(i>=0&&!e.people[i].paid)payExtra(e.id,i);}}
+async function saveExtra(){if(!isAdmin)return;const daily=dailyExtra(),b=daily.bill,f=daily.fund,names=selectedExtra(),note=document.getElementById('exNote').value.trim(),dt=document.getElementById('exDate').value||getToday();if(extras.some(e=>e.dt===dt))return showUiModal('Ngày này đã có quyết toán. Không tạo trùng.');if(!names.length||!Number.isSafeInteger(b)||!Number.isSafeInteger(f)||f<0||b<=f)return showUiModal('Kiểm tra nội dung, số tiền và người đóng.');let invoice;try{invoice=await readInvoice('exImage')}catch(e){return showUiModal(e.message)}if(!isAdmin)return;const id=Date.now(),existing=true;extras.unshift({id,note:note||'Thu thêm',dt,bill:b,fund:f,invoice,people:names.map((name,i)=>({name,amt:Math.floor((b-f)/names.length)+(i<(b-f)%names.length?1:0),paid:false}))});if(!existing)transList.unshift({id,type:'out',amt:b,dt,note,extraId:id,invoice:''});document.getElementById('exNote').value='';calcExtra();document.getElementById('exImage').value='';lastLog='Tạo khoản thu thêm';refreshExtraViews();document.getElementById('exPeople').scrollIntoView({behavior:'smooth',block:'start'});}
+function payExtra(id,i){if(!isAdmin)return;const e=extras.find(x=>x.id===id),p=e.people[i];p.paid=!p.paid;if(p.paid){transList.unshift({id:Date.now(),type:'in',amt:p.amt,person:p.name,dt:getToday(),note:'Thu thêm: '+e.note,extraId:id,extraPerson:i});}else{transList=transList.filter(t=>!(t.extraId===id&&t.extraPerson===i));}lastLog='Cập nhật thu thêm: '+p.name;refreshExtraViews();}
+function refreshExtraViews(){updateTop();showTr();showDebt();renderHonor();renderExtra();pushCloud();}
+
   // Khởi tạo ứng dụng khi tải trang
   (function initApp() {
+    document.getElementById("exDate").value=getToday();
+    document.getElementById("exPeople").innerHTML=NAMES.map(n=>`<label class="member"><input style="width:auto" type="checkbox" value="${esc(n)}" onchange="calcExtra()">${esc(n)}</label>`).join("");
     populateDonorSelect();
     document.getElementById("mDate").value = getToday();
     document.getElementById("trDate").value = getToday();
