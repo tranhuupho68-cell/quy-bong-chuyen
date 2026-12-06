@@ -520,7 +520,7 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
 
 <!-- Thanh tiêu đề dính (sticky header) -->
 <div class="header">
-  <div class="team-brand"><svg class="team-logo" viewBox="0 0 80 88" role="img" aria-label="Logo bóng chuyền"><path d="M40 3 75 15 72 49Q68 71 40 85 12 71 8 49L5 15Z" fill="#173d70" stroke="#e6b94e" stroke-width="3"/><path d="M40 10 68 20 65 48Q61 66 40 77 19 66 15 48L12 20Z" fill="none" stroke="#e6b94e" stroke-width="1"/><circle cx="40" cy="38" r="22" fill="#ffffff" stroke="#e6b94e" stroke-width="2"/><g fill="none" stroke="#174b91" stroke-width="3" stroke-linecap="round"><path d="M40 38Q28 29 29 19M40 38Q53 32 60 41M40 38Q38 52 25 54M36 16Q37 26 48 31M61 34Q50 40 48 53M20 29Q23 43 35 46"/></g><path d="m40 63 2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1Z" fill="#e6b94e"/></svg><div class="team-wordmark"><strong>QUỸ BÓNG CHUYỀN</strong><small>ĐOÀN KẾT · THỂ THAO</small><small class="preview-label">BẢN XEM THỬ</small></div></div>
+  <div class="team-brand"><svg class="team-logo" viewBox="0 0 80 88" role="img" aria-label="Logo bóng chuyền"><path d="M40 3 75 15 72 49Q68 71 40 85 12 71 8 49L5 15Z" fill="#173d70" stroke="#e6b94e" stroke-width="3"/><path d="M40 10 68 20 65 48Q61 66 40 77 19 66 15 48L12 20Z" fill="none" stroke="#e6b94e" stroke-width="1"/><circle cx="40" cy="38" r="22" fill="#ffffff" stroke="#e6b94e" stroke-width="2"/><g fill="none" stroke="#174b91" stroke-width="3" stroke-linecap="round"><path d="M40 38Q28 29 29 19M40 38Q53 32 60 41M40 38Q38 52 25 54M36 16Q37 26 48 31M61 34Q50 40 48 53M20 29Q23 43 35 46"/></g><path d="m40 63 2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1Z" fill="#e6b94e"/></svg><div class="team-wordmark"><strong>QUỸ BÓNG CHUYỀN</strong><small>ĐOÀN KẾT · THỂ THAO</small><small class="preview-label"></small></div></div>
   <div class="h-btns">
     <button type="button" class="btn-top" onclick="syncFromCloud(true)">🔄 Tải mới</button>
     <button type="button" class="btn-top" id="btnAuth" onclick="toggleAuth()">🔒 Chỉ xem</button>
@@ -875,7 +875,7 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
               if(innerMap.has(mappedName)) throw new Error("Trùng tên sau chuyển đổi");
               innerMap.set(mappedName, { ...item[1],
                 lose: Number(item[1].lose) || 0,
-                receiver: item[1].receiver || "", paid: item[1].paid ? 1 : 0, lossUntil: Number(item[1].lossUntil)||0, payUntil: Number(item[1].payUntil)||0, addUntil: Number(item[1].addUntil)||0, deadlines: Array.isArray(item[1].deadlines)?item[1].deadlines.map(Number):[]
+                receiver: item[1].receiver || (item[1].paid ? "1" : ""), paid: item[1].paid ? 1 : 0, lossUntil: Number(item[1].lossUntil)||0, payUntil: Number(item[1].payUntil)||0, addUntil: Number(item[1].addUntil)||0, deadlines: Array.isArray(item[1].deadlines)?item[1].deadlines.map(Number):[]
               });
             }
           });
@@ -890,6 +890,8 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
     transList = (rawData && Array.isArray(rawData.transList)) ? rawData.transList : [];
     extras.forEach(function(e) { if (Array.isArray(e.people)) e.people.forEach(function(p) { if (p.name === "Đức ĐN") p.name = "Đức Bin"; else if (p.name === "Anh Bình") p.name = "Bình"; }); });
     transList.forEach(function(t) { if (t.person === "Đức ĐN") t.person = "Đức Bin"; else if (t.person === "Anh Bình") t.person = "Bình"; });
+    extras.forEach(e => { if (Array.isArray(e.people)) e.people.forEach(p => { if (p.paid && !p.receiver) p.receiver = "1"; }); });
+    transList.forEach(t => { if (!t.receiver) t.receiver = "1"; });
     if (rawData && typeof rawData.lastLog === "string" && rawData.lastLog.trim()) {
       lastLog = rawData.lastLog;
     }
