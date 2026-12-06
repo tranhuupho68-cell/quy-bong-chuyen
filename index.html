@@ -515,7 +515,14 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
 @media(max-width:640px){.header .team-wordmark strong{font-size:15px}.header .team-logo{width:40px;height:44px}.header .btn-top{font-size:10px;padding:6px}.summary{gap:4px;padding:5px!important}.summary>div{padding:9px 2px}.summary small{font-size:10px}.summary b{font-size:clamp(11px,3.6vw,17px)}.tabs{gap:2px;padding:3px}.tabs button{font-size:10px}.fund-detail{font-size:11px}}
 </style><style>
 .summary{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;gap:12px;margin-top:14px!important}.summary>div{background:white!important;border:1px solid #dbe5ef!important;border-top:4px solid #16a34a!important;border-radius:12px!important;box-shadow:0 4px 12px #17365a12;padding:13px 5px!important}.summary>div:nth-child(2){border-top-color:#dc2626!important}.summary>div:nth-child(3){border-top-color:#2563eb!important}.summary small{font-size:15px!important;min-height:0!important;gap:5px;color:#17365a!important}.metric-icon{font-size:17px;font-weight:800}.metric-note{display:block;font-size:11px;color:#64748b;margin:3px 0 8px}.summary b{font-size:clamp(15px,2.6vw,29px)!important;letter-spacing:-.7px}.summary+div{margin-top:8px!important;border:1px solid #dbe5ef!important;border-radius:10px!important;background:white!important}.fund-actual{justify-content:center!important;gap:8px}.fund-breakdown{gap:5px 10px!important}@media(max-width:640px){.summary{gap:5px}.summary>div{padding:9px 2px!important}.summary small{font-size:11px!important;gap:2px}.metric-icon{font-size:12px}.metric-note{font-size:9px;margin-bottom:5px}.summary b{font-size:clamp(11px,3.65vw,17px)!important}}
-</style></head>
+</style><style id="mobile-tabs-only">
+@media(max-width:640px){
+.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:60px;min-width:0;padding:7px 1px;font-size:clamp(10px,3.1vw,13px);line-height:1.2;overflow-wrap:normal;}
+.tabs button .tab-symbol{display:block;font-size:21px;line-height:1.15;}
+.tabs button .tab-label{display:block;white-space:nowrap;letter-spacing:-.25px;}
+}
+</style>
+</head>
 <body>
 
 <!-- Thanh tiêu đề dính (sticky header) -->
@@ -548,11 +555,11 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
 
 <!-- 4 tab điều hướng -->
 <div class="tabs">
-  <button type="button" id="t1" class="active" onclick="openTab(1)">📅 Đánh Thua</button>
-  <button type="button" id="t2" onclick="openTab(2)">💰 Thu / Chi</button>
-  <button type="button" id="t3" onclick="openTab(3)">📊 Công Nợ</button>
-  <button type="button" id="t4" onclick="openTab(4)">🏆 Vinh Danh</button>
-<button id="t5" onclick="openTab(5)">➕ Thu thêm</button>
+  <button type="button" id="t1" class="active" onclick="openTab(1)"><span class="tab-symbol" aria-hidden="true">📅</span> <span class="tab-label">Đánh Thua</span></button>
+  <button type="button" id="t2" onclick="openTab(2)"><span class="tab-symbol" aria-hidden="true">💰</span> <span class="tab-label">Thu / Chi</span></button>
+  <button type="button" id="t3" onclick="openTab(3)"><span class="tab-symbol" aria-hidden="true">📊</span> <span class="tab-label">Công Nợ</span></button>
+  <button type="button" id="t4" onclick="openTab(4)"><span class="tab-symbol" aria-hidden="true">🏆</span> <span class="tab-label">Vinh Danh</span></button>
+<button id="t5" onclick="openTab(5)"><span class="tab-symbol" aria-hidden="true">➕</span> <span class="tab-label">Thu thêm</span></button>
 </div>
 
 <div id="adminNotice" style="background:#fffaf0;border:1px solid #f3dfb5;padding:5px 9px;border-radius:6px;margin:5px auto;max-width:736px;box-sizing:border-box;color:#92400e;font-size:11px;line-height:1.45"><b>⚠ Lưu ý:</b> Tích thua, xác nhận nộp: khóa sau 60 giây. Chi tiêu, ủng hộ: khóa khi lưu. Bàn giao: khóa khi người nhận xác nhận. Mọi thao tác được ghi lại.</div>
