@@ -593,11 +593,11 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
       <div>
         <select id="trType" onchange="toggleDonorBox()">
           <option value="out">Chi tiêu (Nước, sân...)</option>
-          <option value="in">Ủng hộ / Đóng quỹ</option>
+          <option value="in">Ủng hộ / Đóng quỹ</option><option value="goods">Ủng hộ hiện vật</option>
         </select>
       </div>
       <div>
-        <input type="number" id="trAmt" placeholder="Số tiền (VNĐ)">
+        <input type="number" id="trAmt" placeholder="Số tiền (VNĐ)"><input id="trQuantity" placeholder="Số lượng (VD: 2 chai)" maxlength="80" style="display:none">
       </div>
     </div>
     <div class="row" id="donorRow" style="display:none">
@@ -791,8 +791,9 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
   // Hiện/ẩn ô chọn người đóng/ủng hộ khi đổi loại giao dịch
   function toggleDonorBox() {
     var type = document.getElementById("trType").value;
-    document.getElementById("donorRow").style.display = (type === "in") ? "flex" : "none";
-    document.getElementById("trOutside").style.display = type === "in" && document.getElementById("trPerson").value === "__outside" ? "block" : "none";
+    document.getElementById("trAmt").style.display=type==="goods"?"none":""; document.getElementById("trQuantity").style.display=type==="goods"?"":"none"; document.getElementById("trNote").placeholder=type==="goods"?"Tên hiện vật (VD: Rượu)":"Nội dung (VD: Mua nước / Ủng hộ)";
+    document.getElementById("donorRow").style.display = (type !== "out") ? "flex" : "none";
+    document.getElementById("trOutside").style.display = type !== "out" && document.getElementById("trPerson").value === "__outside" ? "block" : "none";
   }
 
   // Đóng thanh đăng nhập mật khẩu
@@ -1124,20 +1125,22 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
       return;
     }
     var type = document.getElementById("trType").value;
-    var amt = Number(document.getElementById("trAmt").value);
-    var person = (type === "in") ? document.getElementById("trPerson").value : "";
+    var goods=type==="goods", quantity=goods?document.getElementById("trQuantity").value.trim():"";
+    var amt = goods?0:Number(document.getElementById("trAmt").value);
+    var person = (type !== "out") ? document.getElementById("trPerson").value : "";
     var outside = person === "__outside";
     if(outside){person=document.getElementById("trOutside").value.trim();if(!person)return showUiModal("Vui lòng nhập tên người ủng hộ.");}
     if(person === "__anonymous")person="Ẩn danh";
     var dt = document.getElementById("trDate").value || getToday();
     var note = document.getElementById("trNote").value.trim() || (type === "in" ? "Đóng quỹ / Ủng hộ" : "Chi tiêu");
 
-    if (!amt || amt <= 0) {
+    if(goods && (!quantity || !document.getElementById("trNote").value.trim())) return showUiModal("Vui lòng nhập tên hiện vật và số lượng.");
+    if (!goods && (!amt || amt <= 0)) {
       showUiModal("Vui lòng nhập số tiền hợp lệ lớn hơn 0.");
       return;
     }
 
-    if(type === "in" && !person) return showUiModal("Vui lòng chọn người ủng hộ hoặc Ẩn danh.");
+    if(type !== "out" && !person) return showUiModal("Vui lòng chọn người ủng hộ hoặc Ẩn danh.");
     var collectorAtSave = activeCollector;
     var invoice; try { invoice=await readInvoice("trImage"); } catch(e){showUiModal(e.message);return;}
     if(!isAdmin || activeCollector !== collectorAtSave)return;
@@ -1148,6 +1151,7 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
       receiver: activeCollector,
       id: Date.now(),
       type: type,
+      quantity: quantity,
       amt: amt,
       person: person,
       outside: outside,
@@ -1155,16 +1159,16 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
       note: note
     });
 
-    audit.push({action:type === "in" ? "Lưu ủng hộ" : "Lưu chi tiêu",dt:dt,name:person,amt:amt,note:note,transactionId:transList[0].id,actor:activeCollector,time:transList[0].createdAt});
+    audit.push({action:goods?"Lưu ủng hộ hiện vật":type === "in" ? "Lưu ủng hộ" : "Lưu chi tiêu",quantity:quantity,dt:dt,name:person,amt:amt,note:note,transactionId:transList[0].id,actor:activeCollector,time:transList[0].createdAt});
     document.getElementById("trImage").value = "";
-    document.getElementById("trAmt").value = "";
+    document.getElementById("trAmt").value = "";document.getElementById("trQuantity").value="";
     document.getElementById("trNote").value = "";
     document.getElementById("trPerson").value = "";
     document.getElementById("trOutside").value = "";
     toggleDonorBox();
 
     var whoText = person ? (" (" + person + ")") : "";
-    lastLog = (type === "in" ? "Thu " : "Chi ") + money(amt) + whoText + " - " + note + " lúc " + nowTimeStr();
+    lastLog = (goods?"Ủng hộ hiện vật: "+quantity:(type === "in" ? "Thu " : "Chi ") + money(amt)) + whoText + " - " + note + " lúc " + nowTimeStr();
 
     updateTop();
     showTr();
@@ -1188,7 +1192,8 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
 
     var html = "";
     transList.forEach(function(t) {
-      var isIn = t.type === "in";
+      var isGoods=t.type==="goods";
+      var isIn = t.type === "in" || isGoods;
       var color = isIn ? "#16a34a" : "#dc2626";
       var sign = isIn ? "+" : "-";
       var personBadge = t.person ? ' • <b style="color:#1d4ed8">' + esc(t.person) + '</b>' : "";
@@ -1199,7 +1204,7 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
         '<div class="log-item">' +
           '<div><b>' + esc(t.note) + '</b><br><small style="color:#64748b">' + t.dt + personBadge + collectorBadge + '</small></div>' +
           '<div style="text-align:right">' +
-            '<b style="color:' + color + '">' + sign + money(t.amt) + '</b><br>' +
+            '<b style="color:' + color + '">' + (isGoods?'🎁 '+esc(t.quantity):sign + money(t.amt)) + '</b><br>' +
             (t.invoice ? '<button onclick="viewInvoice('+Number(t.id)+')">Hóa đơn</button> ' : "") + delBtn +
           '</div>' +
         '</div>';
@@ -1359,7 +1364,8 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
     }).filter(function(item) { return item.loseCount > 0 || item.totalContrib > 0; })
       .sort(function(a, b) { return b.loseCount - a.loseCount; });
 
-    if (ranked.length === 0) {
+    var gifts=transList.filter(t=>t.type==="goods"&&isInPeriod(t.dt,honorPeriod));
+    if (ranked.length === 0 && !gifts.length) {
       box.innerHTML = '<div style="text-align:center;color:#64748b;padding:14px">Chưa có đóng góp quỹ trong giai đoạn này.</div>';
       return;
     }
@@ -1380,11 +1386,11 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
         '</div>';
     });
 
-    box.innerHTML = html;
+    box.innerHTML = html + (gifts.length?'<h3>🎁 Ủng hộ hiện vật</h3>'+gifts.map(t=>'<div class="rank-item"><div><b>'+esc(t.person)+'</b><br>'+esc(t.note)+' · '+esc(t.quantity)+'</div><small>'+esc(t.dt)+'</small></div>').join(''):'');
   }
 
   // Cập nhật 3 chỉ số tổng quan: Đã Thu / Đã Chi / Còn Lại
-  function collectorAmounts(){const a={'1':[0,0,0,0],'2':[0,0,0,0],'?':[0,0,0,0]};const add=(id,i,v)=>{(a[id]||a['?'])[i]+=Number(v)||0};dayMap.forEach(r=>r.l.forEach(p=>{if(p.paid)add(p.receiver,0,p.lose*r.f)}));extras.forEach(e=>e.people.forEach(p=>{if(p.paid)add(p.receiver,0,p.amt)}));transList.forEach(t=>{if(!t.extraId)add(t.receiver,t.type==='in'?0:1,t.amt)});handovers.filter(h=>h.confirmed).forEach(h=>{add(h.from,3,h.amt);add(h.to,2,h.amt)});return a;}
+  function collectorAmounts(){const a={'1':[0,0,0,0],'2':[0,0,0,0],'?':[0,0,0,0]};const add=(id,i,v)=>{(a[id]||a['?'])[i]+=Number(v)||0};dayMap.forEach(r=>r.l.forEach(p=>{if(p.paid)add(p.receiver,0,p.lose*r.f)}));extras.forEach(e=>e.people.forEach(p=>{if(p.paid)add(p.receiver,0,p.amt)}));transList.forEach(t=>{if(!t.extraId&&t.type!=='goods')add(t.receiver,t.type==='in'?0:1,t.amt)});handovers.filter(h=>h.confirmed).forEach(h=>{add(h.from,3,h.amt);add(h.to,2,h.amt)});return a;}
   function collectorName(id){return id==='1'?'Bạn':id==='2'?'Người thu chi 2':'Chưa xác định người thu chi';}
   function collectorBalance(v){return v[0]-v[1]+v[2]-v[3];}
   function createHandover(){if(!isAdmin||handovers.some(h=>!h.confirmed))return;const amt=Number(document.getElementById('handoverAmt').value),from=activeCollector,to=from==='1'?'2':'1';const available=collectorBalance(collectorAmounts()[from])-handovers.filter(h=>!h.confirmed&&h.from===from).reduce((s,h)=>s+h.amt,0);if(!Number.isSafeInteger(amt)||amt<=0||amt>available)return showUiModal('Số tiền phải lớn hơn 0 và không vượt số tiền đang giữ chưa bàn giao.');handovers.unshift({id:Date.now(),from,to,amt,dt:new Date().toISOString(),confirmed:false});record('Tạo bàn giao',getToday(),collectorName(to),amt);renderCollectors();pushCloud();}
@@ -1406,7 +1412,7 @@ body{background:linear-gradient(145deg,#e8f2ff 0%,#f5f8fc 55%,#eaf4ff 100%);colo
     transList.forEach(function(t) {
       var amt = Number(t.amt) || 0;
       if (t.type === "in") { if (!t.extraId) totalIn += amt; }
-      else totalOut += amt;
+      else if(t.type==="out") totalOut += amt;
     });
 
     extras.forEach(e => e.people.forEach(p => { totalIn += Number(p.amt) || 0; }));
